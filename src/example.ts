@@ -97,7 +97,7 @@ async function wikiLookup(query: string, mode: "general" | "enemy" | "assist"): 
     : mode === "assist"
     ? "**[Ally / Assist NPC Unit - " + title + "]**"
     : "**[Limbus Company Wiki - " + title + "]**";
-  return header + "\n> " + summary + "\n" + pageUrl;
+  return summary === "No summary text available yet." ? header + "\n" + pageUrl : header + "\n> " + summary + "\n" + pageUrl;
 }
 
 function doPull(walpurgis = false) {
