@@ -84,7 +84,14 @@ async function wikiLookup(query: string, mode: "general" | "enemy" | "assist"): 
   const sr = await fetch(WIKI_API + "?action=query&prop=extracts&exintro=1&explaintext=1&titles=" + encodeURIComponent(title) + "&format=json", { headers: { "User-Agent": "CharonBot/1.0" } });
   const sd = await sr.json();
   const page: any = Object.values(sd?.query?.pages || {}).at(0);
-  const summary = paraphrase(String(page?.extract || ""));
+  let summary = paraphrase(String(page?.extract || ""));
+  if (summary === "No summary text available yet.") {
+    try {
+      const html = await (await fetch(pageUrl, { headers: { "User-Agent": "Mozilla/5.0" } })).text();
+      const m = html.match(/name="description" content="([^"]+)"/) || html.match(/property="og:description" content="([^"]+)"/);
+      if (m && m.at(1)) summary = decodeXml(String(m.at(1)));
+    } catch {}
+  }
   const header = mode === "enemy"
     ? "**[Enemy / Abnormality - " + title + "]**"
     : mode === "assist"
