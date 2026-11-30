@@ -11,4 +11,4 @@ jobs:
       - run: npm install
       - run: npm run build
       - run: npx rootsdk build package --output-file ./rootapp.pkg --project-folder .
-      - run: npx rootsdk upload package --file ./rootapp.pkg --authToken '${{ secrets.ROOT_AUTH_TOKEN }}' --host ://rootapp.com
+      - run: npx rootsdk upload package --file ./rootapp.pkg --authToken '${{ secrets.ROOT_AUTH_TOKEN }}' --host dev.rootapp.com
