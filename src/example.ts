@@ -122,14 +122,14 @@ async function checkFeeds(force = false, overrideId?: string) {
     const item = Array.from((xml.match(/<item>([\s\S]*?)<\/item>/) || []) as Iterable<string>).pop() || "";
     const title = decodeXml(Array.from((item.match(/<title>([\s\S]*?)<\/title>/) || []) as Iterable<string>).pop() || "");
     const url = decodeXml(Array.from((item.match(/<link>([\s\S]*?)<\/link>/) || []) as Iterable<string>).pop() || "");
-    if (url && (force || url !== st.lastSteamLink)) { st.lastSteamLink = url; saveState(st); for (const ch of targets) await send(ch, "**[Limbus Company - Steam Notice]**\n**" + title + "**\n" + url); }
+    if (url && (force || url !== st.lastSteamLink)) { st.lastSteamLink = url; saveState(st); for (const ch of targets) for (const ch of targets) await send(ch, "**[Limbus Company - Steam Notice]**\n**" + title + "**\n" + url); }
   } catch {}
   try {
     const xml = await (await fetch(YT_RSS, { headers: { "User-Agent": "Mozilla/5.0" } })).text();
     const entry = Array.from((xml.match(/<entry>([\s\S]*?)<\/entry>/) || []) as Iterable<string>).pop() || "";
     const vid = (Array.from((entry.match(/<yt:videoId>(.*?)<\/yt:videoId>/) || []) as Iterable<string>).pop() || "").trim();
     const title = decodeXml(Array.from((entry.match(/<title>([\s\S]*?)<\/title>/) || []) as Iterable<string>).pop() || "");
-    if (vid && (force || vid !== st.lastYtId)) { st.lastYtId = vid; saveState(st); for (const ch of targets) await send(ch, "**[ProjectMoon Official - YouTube]**\n**" + title + "**\n" + ["https:/", "www.youtube" + ".com", "watch?v=" + vid].join("/")); }
+    if (vid && (force || vid !== st.lastYtId)) { st.lastYtId = vid; saveState(st); for (const ch of targets) for (const ch of targets) await send(ch, "**[ProjectMoon Official - YouTube]**\n**" + title + "**\n" + ["https:/", "www.youtube" + ".com", "watch?v=" + vid].join("/")); }
   } catch {}
 }
 
