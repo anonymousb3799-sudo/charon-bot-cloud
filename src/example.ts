@@ -1,13 +1,6 @@
 import fs from "fs";
 import path from "path";
-import {
-  rootServer,
-  MessageType,
-  ChannelMessageEvent,
-  ChannelMessageCreatedEvent,
-  ChannelMessageCreateRequest,
-  RootApiException,
-} from "@rootsdk/server-bot";
+import { rootServer, MessageType, ChannelMessageEvent, ChannelMessageCreatedEvent, RootApiException } from "@rootsdk/server-bot";
 
 const STATE_FILE = path.join(process.cwd(), "charon_state.json");
 const STEAM_RSS = ["https:/", "store.steampowered" + ".com", "feeds", "news", "app", "1973530", ""].join("/");
@@ -15,243 +8,111 @@ const YT_RSS = ["https:/", "www.youtube" + ".com", "feeds", "videos.xml?channel_
 const WIKI_API = ["https:/", "limbuscompany.wiki" + ".gg", "api.php"].join("/");
 const WIKI_BASE = ["https:/", "limbuscompany.wiki" + ".gg", "wiki", ""].join("/");
 
-interface BotState {
-  channelId?: string;
-  lastSteamLink?: string;
-  lastYtId?: string;
-  totalPulls?: number;
-}
+interface BotState { channelId?: string; lastSteamLink?: string; lastYtId?: string; totalPulls?: number; total000?: number; }
 
 const PRESCRIPTS = [
-  "Before the next hour ends, drink a full glass of water while standing on one foot.",
-  "Send a single period to the third person in your recent messages, then say nothing else for ten minutes.",
-  "Flip a coin three times. If tails appears twice, hum a lullaby before opening your next door.",
-  "Write the name of a Sinner backwards on a scrap of paper and fold it twice.",
-  "Do not speak the letter 'E' in your next three sentences.",
-  "Count the lightbulbs in the room you are sitting in. Multiply that number by seven.",
-  "Compliment the next stranger or friend you speak to, using exactly six words.",
-  "Turn around clockwise once before taking your next step.",
+  "Drink a full glass of water while standing on one foot before the next hour ends.",
+  "Flip a coin three times; if tails appears twice, hum a lullaby before opening a door.",
+  "Write a Sinner name backwards on paper and fold it twice.",
+  "Do not speak the letter E in your next three sentences.",
+  "Turn around clockwise once before taking your next step."
 ];
+const POOL_EGO = ["(WAW) Blind Obsession - Ishmael", "(WAW) Sunshower - Yi Sang", "(HE) Fluid Sac - Faust", "(HE) Pursuance - Meursault", "(TETH) Regret - Meursault"];
+const POOL_000 = ["Wild Hunt - Heathcliff", "The Ring Pointillist Student - Yi Sang", "The One Who Shall Grip - Sinclair", "W Corp. L3 Cleanup Agent - Ryoshu", "The Pequod Captain - Ishmael", "Dieci Assoc. South Section 4 - Rodion", "Cinq Assoc. Director - Don Quixote", "Blade Lineage Mentor - Meursault", "Barber of La Manchaland - Outis"];
+const POOL_00 = ["Lobotomy E.G.O::Lantern - Don Quixote", "Seven Assoc. South Section 4 - Heathcliff", "Zwei Assoc. South Section 4 - Faust", "Kurokumo Clan Wakashu - Hong Lu", "Rosespanner Workshop Fixer - Meursault"];
+const POOL_0 = ["LCB Sinner - Yi Sang", "LCB Sinner - Faust", "LCB Sinner - Don Quixote", "LCB Sinner - Ryoshu", "LCB Sinner - Meursault", "LCB Sinner - Hong Lu", "LCB Sinner - Heathcliff", "LCB Sinner - Ishmael", "LCB Sinner - Rodion", "LCB Sinner - Sinclair", "LCB Sinner - Outis", "LCB Sinner - Gregor"];
 
-const SINNERS = [
-  "Yi Sang", "Faust", "Don Quixote", "Ryoshu", "Meursault", "Hong Lu",
-  "Heathcliff", "Ishmael", "Rodion", "Sinclair", "Outis", "Gregor",
-];
+const pick = (a: string[]) => a.at(Math.floor(Math.random() * a.length)) || a.at(0) || "";
+const loadState = (): BotState => { try { return fs.existsSync(STATE_FILE) ? JSON.parse(fs.readFileSync(STATE_FILE, "utf-8")) : {}; } catch { return {}; } };
+const saveState = (s: BotState) => { try { fs.writeFileSync(STATE_FILE, JSON.stringify(s, null, 2)); } catch {} };
 
-function loadState(): BotState {
-  try {
-    if (fs.existsSync(STATE_FILE)) {
-      return JSON.parse(fs.readFileSync(STATE_FILE, "utf-8"));
-    }
-  } catch (e) {
-    console.error("Load state error:", e);
+async function send(channelId: string, content: string) {
+  try { await rootServer.community.channelMessages.create({ channelId: channelId as any, content }); }
+  catch (e) { console.error("Send error:", e instanceof RootApiException ? e.errorCode : e); }
+}
+
+const decodeXml = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&amp;/g, "&").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").trim();
+
+function paraphrase(raw: string): string {
+  const clean = raw.replace(/\[\d+\]/g, "").replace(/\s+/g, " ").trim();
+  if (!clean) return "No summary text available yet.";
+  const short = clean.split(/(?<=[.!?])\s+/).slice(0, 2).join(" ");
+  return short.length > 250 ? short.slice(0, 247).trimEnd() + "..." : short;
+}
+
+async function wikiLookup(query: string, mode: "general" | "enemy" | "assist"): Promise<string> {
+  const terms = mode === "enemy"
+    ? [query + " Enemy", query]
+    : mode === "assist"
+    ? [query + " Ally", query + " Assist", query]
+    : [query];
+  let title = "";
+  for (const t of terms) {
+    const r = await fetch(WIKI_API + "?action=opensearch&search=" + encodeURIComponent(t) + "&limit=1&namespace=0&format=json", { headers: { "User-Agent": "CharonBot/1.0" } });
+    const d = await r.json();
+    const list = Array.isArray(d) ? d.at(1) : null;
+    if (Array.isArray(list) && list.length > 0) { title = String(list.at(0)); break; }
   }
-  return {};
+  if (!title) return "Charon could not find **" + query + "** on the wiki.";
+  const pageUrl = WIKI_BASE + encodeURIComponent(title.replace(/ /g, "_"));
+  const sr = await fetch(WIKI_API + "?action=query&prop=extracts&exintro=1&explaintext=1&exsentences=4&titles=" + encodeURIComponent(title) + "&format=json", { headers: { "User-Agent": "CharonBot/1.0" } });
+  const sd = await sr.json();
+  const page: any = Object.values(sd?.query?.pages || {}).at(0);
+  const summary = paraphrase(String(page?.extract || ""));
+  const header = mode === "enemy"
+    ? "**[Enemy / Abnormality - " + title + "]**"
+    : mode === "assist"
+    ? "**[Ally / Assist NPC Unit - " + title + "]**"
+    : "**[Limbus Company Wiki - " + title + "]**";
+  return header + "\n> " + summary + "\n" + pageUrl;
 }
 
-function saveState(state: BotState): void {
-  try {
-    fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
-  } catch (e) {
-    console.error("Save state error:", e);
-  }
-}
-
-async function sendToChannel(channelId: string, content: string): Promise<void> {
-  const req: ChannelMessageCreateRequest = {
-    channelId: channelId as any,
-    content,
-  };
-  try {
-    await rootServer.community.channelMessages.create(req);
-  } catch (xcpt: unknown) {
-    if (xcpt instanceof RootApiException) {
-      console.error("RootApiException:", xcpt.errorCode);
-    } else {
-      console.error("Send error:", xcpt);
-    }
-  }
-}
-
-function decodeXml(str: string): string {
-  return str
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .trim();
-}
-
-async function fetchLatestSteam() {
-  const res = await fetch(STEAM_RSS, { headers: { "User-Agent": "Mozilla/5.0" } });
-  const xml = await res.text();
-  const itemMatch = xml.match(/<item>([\s\S]*?)<\/item>/);
-  if (!itemMatch) return null;
-  const item = Array.from(itemMatch as Iterable<string>).pop() || "";
-  const titleMatch = item.match(/<title>([\s\S]*?)<\/title>/);
-  const linkMatch = item.match(/<link>([\s\S]*?)<\/link>/);
-  if (!titleMatch || !linkMatch) return null;
-  return {
-    title: decodeXml(Array.from(titleMatch as Iterable<string>).pop() || ""),
-    url: decodeXml(Array.from(linkMatch as Iterable<string>).pop() || ""),
-  };
-}
-
-async function fetchLatestYouTube() {
-  const res = await fetch(YT_RSS, { headers: { "User-Agent": "Mozilla/5.0" } });
-  const xml = await res.text();
-  const entryMatch = xml.match(/<entry>([\s\S]*?)<\/entry>/);
-  if (!entryMatch) return null;
-  const entry = Array.from(entryMatch as Iterable<string>).pop() || "";
-  const idMatch = entry.match(/<yt:videoId>(.*?)<\/yt:videoId>/);
-  const titleMatch = entry.match(/<title>([\s\S]*?)<\/title>/);
-  if (!idMatch || !titleMatch) return null;
-  const vidId = (Array.from(idMatch as Iterable<string>).pop() || "").trim();
-  return {
-    id: vidId,
-    title: decodeXml(Array.from(titleMatch as Iterable<string>).pop() || ""),
-    url: ["https:/", "www.youtube" + ".com", "watch?v=" + vidId].join("/"),
-  };
-}
-
-async function searchWiki(query: string): Promise<string> {
-  const url = `${WIKI_API}?action=opensearch&search=${encodeURIComponent(query)}&limit=1&namespace=0&format=json`;
-  const res = await fetch(url, { headers: { "User-Agent": "CharonRootBot/1.0" } });
-  const data = await res.json();
-  const titles = Array.isArray(data) ? data.at(1) : null;
-  const firstTitle = Array.isArray(titles) ? titles.at(0) : null;
-  if (!firstTitle) {
-    return `🚌 Charon looked around the bus, but couldn't find **"${query}"** on the Limbus Company Wiki.`;
-  }
-  const pageUrl = WIKI_BASE + encodeURIComponent(String(firstTitle).replace(/ /g, "_"));
-  const sumUrl = `${WIKI_API}?action=query&prop=extracts&exintro=1&explaintext=1&exsentences=3&titles=${encodeURIComponent(String(firstTitle))}&format=json`;
-  const sumRes = await fetch(sumUrl, { headers: { "User-Agent": "CharonRootBot/1.0" } });
-  const sumData = await sumRes.json();
-  const pages = sumData?.query?.pages || {};
-  const pageObj: any = Object.values(pages).at(0);
-  const extract = pageObj?.extract ? `\n> ${String(pageObj.extract).trim()}` : "";
-  return `📖 **[Limbus Company Wiki — ${firstTitle}]**${extract}\n${pageUrl}`;
-}
-
-function runExtraction(): string {
+function doPull() {
   const lines: string[] = [];
-  let gotHigh = false;
+  let high = false, c000 = 0;
   for (let i = 0; i < 10; i++) {
-    const roll = Math.random() * 100;
-    const sinner = SINNERS.at(Math.floor(Math.random() * SINNERS.length)) || "Yi Sang";
-    if (roll < 1.3) {
-      gotHigh = true;
-      lines.push(`🌈 **[E.G.O]** ${sinner}`);
-    } else if (roll < 4.2) {
-      gotHigh = true;
-      lines.push(`🟡 **[000]** ${sinner}`);
-    } else if (roll < 17.0 || (i === 9 && !gotHigh)) {
-      lines.push(`🔴 **[00]** ${sinner}`);
-    } else {
-      lines.push(`⚪ [0] ${sinner}`);
-    }
+    const r = Math.random() * 100;
+    if (r < 1.3) { high = true; lines.push("[E.G.O] " + pick(POOL_EGO)); }
+    else if (r < 4.2) { high = true; c000++; lines.push(" " + pick(POOL_000)); }
+    else if (r < 17.0 || (i === 9 && !high)) { lines.push(" " + pick(POOL_00)); }
+    else { lines.push(" " + pick(POOL_0)); }
   }
-  return lines.join("\n");
+  return { text: lines.join("\n"), c000 };
 }
 
-async function checkFeeds(forcePost = false, overrideChannelId?: string): Promise<void> {
-  const state = loadState();
-  const targetChannel = overrideChannelId || state.channelId;
-  if (!targetChannel) return;
-
+async function checkFeeds(force = false, overrideId?: string) {
+  const st = loadState();
+  const ch = overrideId || st.channelId;
+  if (!ch) return;
   try {
-    const steam = await fetchLatestSteam();
-    if (steam && (forcePost || steam.url !== state.lastSteamLink)) {
-      state.lastSteamLink = steam.url;
-      saveState(state);
-      await sendToChannel(
-        targetChannel,
-        `🚌 **[Limbus Company — Steam Notice]**\n**${steam.title}**\n${steam.url}`
-      );
-    }
-  } catch (err) {
-    console.error("Steam check failed:", err);
-  }
-
+    const xml = await (await fetch(STEAM_RSS, { headers: { "User-Agent": "Mozilla/5.0" } })).text();
+    const item = Array.from((xml.match(/<item>([\s\S]*?)<\/item>/) || []) as Iterable<string>).pop() || "";
+    const title = decodeXml(Array.from((item.match(/<title>([\s\S]*?)<\/title>/) || []) as Iterable<string>).pop() || "");
+    const url = decodeXml(Array.from((item.match(/<link>([\s\S]*?)<\/link>/) || []) as Iterable<string>).pop() || "");
+    if (url && (force || url !== st.lastSteamLink)) { st.lastSteamLink = url; saveState(st); await send(ch, "**[Limbus Company - Steam Notice]**\n**" + title + "**\n" + url); }
+  } catch {}
   try {
-    const yt = await fetchLatestYouTube();
-    if (yt && (forcePost || yt.id !== state.lastYtId)) {
-      state.lastYtId = yt.id;
-      saveState(state);
-      await sendToChannel(
-        targetChannel,
-        `🎬 **[ProjectMoon Official — YouTube]**\n**${yt.title}**\n${yt.url}`
-      );
-    }
-  } catch (err) {
-    console.error("YouTube check failed:", err);
-  }
+    const xml = await (await fetch(YT_RSS, { headers: { "User-Agent": "Mozilla/5.0" } })).text();
+    const entry = Array.from((xml.match(/<entry>([\s\S]*?)<\/entry>/) || []) as Iterable<string>).pop() || "";
+    const vid = (Array.from((entry.match(/<yt:videoId>(.*?)<\/yt:videoId>/) || []) as Iterable<string>).pop() || "").trim();
+    const title = decodeXml(Array.from((entry.match(/<title>([\s\S]*?)<\/title>/) || []) as Iterable<string>).pop() || "");
+    if (vid && (force || vid !== st.lastYtId)) { st.lastYtId = vid; saveState(st); await send(ch, "**[ProjectMoon Official - YouTube]**\n**" + title + "**\n" + ["https:/", "www.youtube" + ".com", "watch?v=" + vid].join("/")); }
+  } catch {}
 }
 
 export function initializeExample(): void {
-  rootServer.community.channelMessages.on(
-    ChannelMessageEvent.ChannelMessageCreated,
-    onMessage
-  );
-
-  setInterval(() => {
-    checkFeeds(false);
-  }, 3 * 60 * 1000);
-}
-
-async function onMessage(evt: ChannelMessageCreatedEvent): Promise<void> {
-  if (evt.messageType === MessageType.System) return;
-  const text = evt.messageContent?.trim();
-  if (!text) return;
-
-  if (text === "/help") {
-    await sendToChannel(
-      evt.channelId,
-      [
-        "🚌 **Charon — Mephistopheles Dispatch & Archive**",
-        "• `/setnews` — Bind this channel for automatic Limbus Company & ProjectMoon updates.",
-        "• `/latest` — Fetch the newest Steam Notice & ProjectMoon YouTube upload right now.",
-        "• `/wiki <name>` — Look up any Sinner, Identity, E.G.O, or Abnormality on wiki.gg.",
-        "• `/pull` — Simulate a 10x Limbus Company Extraction (1,300 Lunacy).",
-        "• `/prescript` — Receive a randomized Index Prescript.",
-      ].join("\n")
-    );
-  } else if (text === "/setnews") {
-    const state = loadState();
-    state.channelId = evt.channelId;
-    saveState(state);
-    await sendToChannel(
-      evt.channelId,
-      "🚌 *Vroom-vroom.* Charon will drop all ProjectMoon & Limbus Company updates in this channel."
-    );
-    await checkFeeds(true, evt.channelId);
-  } else if (text === "/latest") {
-    await checkFeeds(true, evt.channelId);
-  } else if (text.startsWith("/wiki ")) {
-    const query = text.slice(6).trim();
-    if (!query) {
-      await sendToChannel(evt.channelId, "🚌 Tell Charon what to look up. Example: `/wiki Wild Hunt Heathcliff`");
-      return;
-    }
-    try {
-      const reply = await searchWiki(query);
-      await sendToChannel(evt.channelId, reply);
-    } catch (e) {
-      await sendToChannel(evt.channelId, "🚌 The bus hit a bump—couldn't reach the wiki right now.");
-    }
-  } else if (text === "/pull") {
-    const state = loadState();
-    state.totalPulls = (state.totalPulls || 0) + 10;
-    saveState(state);
-    const results = runExtraction();
-    await sendToChannel(
-      evt.channelId,
-      `🎰 **[10x Extraction — ${state.totalPulls * 130} Total Lunacy Spent]**\n${results}`
-    );
-  } else if (text === "/prescript") {
-    const pick = PRESCRIPTS.at(Math.floor(Math.random() * PRESCRIPTS.length)) || PRESCRIPTS.at(0);
-    await sendToChannel(evt.channelId, `📜 **[Index Prescript]**\n*${pick}*`);
-  }
+  rootServer.community.channelMessages.on(ChannelMessageEvent.ChannelMessageCreated, async (evt: ChannelMessageCreatedEvent) => {
+    if (evt.messageType === MessageType.System) return;
+    const text = evt.messageContent?.trim();
+    if (!text) return;
+    if (text === "/help") await send(evt.channelId, "**Charon - Mephistopheles Dispatch & Archive**\n- /setnews : Bind channel for auto Steam & YouTube news\n- /latest : Fetch newest updates now\n- /wiki <name> : Paraphrased general wiki info\n- /enemy <name> : Enemy / Abnormality archive\n- /assist <name> : Allied NPC Assist unit archive (Vespa, Ezra, Vergilius, etc.)\n- /pull : 10x Identity & E.G.O Extraction\n- /prescript : Random Index Prescript");
+    else if (text === "/setnews") { const s = loadState(); s.channelId = evt.channelId; saveState(s); await send(evt.channelId, "*Vroom-vroom.* Charon will drop ProjectMoon updates here."); await checkFeeds(true, evt.channelId); }
+    else if (text === "/latest") await checkFeeds(true, evt.channelId);
+    else if (text.startsWith("/wiki ")) await send(evt.channelId, await wikiLookup(text.slice(6).trim(), "general"));
+    else if (text.startsWith("/enemy ")) await send(evt.channelId, await wikiLookup(text.slice(7).trim(), "enemy"));
+    else if (text.startsWith("/assist ")) await send(evt.channelId, await wikiLookup(text.slice(8).trim(), "assist"));
+    else if (text === "/pull") { const s = loadState(); const r = doPull(); s.totalPulls = (s.totalPulls || 0) + 10; s.total000 = (s.total000 || 0) + r.c000; saveState(s); await send(evt.channelId, "**[10x Extraction - " + (s.totalPulls * 130) + " Lunacy | " + s.total000 + " Total 000s]**\n" + r.text); }
+    else if (text === "/prescript") await send(evt.channelId, "**[Index Prescript]**\n*" + pick(PRESCRIPTS) + "*");
+  });
+  setInterval(() => checkFeeds(false), 3 * 60 * 1000);
 }

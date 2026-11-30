@@ -1,6 +1,6 @@
 {
   "id": "ADLLsKtjgwm-VpX2L-oiWQ",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "package": {
     "server": {
       "launch": "dist/main.js",
