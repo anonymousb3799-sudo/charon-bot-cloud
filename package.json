@@ -2,7 +2,7 @@
   "name": "@pm-news-bot/bot",
   "author": "",
   "description": "pm-news-bot Bot",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "engines": {
     "node": ">=22"

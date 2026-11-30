@@ -54,10 +54,16 @@ async function send(channelId: string, content: string) {
 const decodeXml = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&amp;/g, "&").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").trim();
 
 function paraphrase(raw: string): string {
-  const clean = raw.replace(/\[\d+\]/g, "").replace(/\s+/g, " ").trim();
-  if (!clean) return "No summary text available yet.";
-  const short = clean.split(/(?<=[.!?])\s+/).slice(0, 2).join(" ");
-  return short.length > 250 ? short.slice(0, 247).trimEnd() + "..." : short;
+  const lines = raw
+    .split("\n")
+    .map((l) => l.replace(/\[\d+\]/g, "").replace(/\s+/g, " ").trim())
+    .filter((l) => l.length > 35 && !l.startsWith("{") && !l.startsWith("|"));
+  const joined = lines.join(" ");
+  if (!joined) return "No summary text available yet.";
+  const sentences = joined.split(/(?<=[.!?])\s+/).slice(0, 3);
+  let summary = sentences.join(" ");
+  if (summary.length > 420) summary = summary.slice(0, 417).trimEnd() + "...";
+  return summary;
 }
 
 async function wikiLookup(query: string, mode: "general" | "enemy" | "assist"): Promise<string> {
@@ -75,7 +81,7 @@ async function wikiLookup(query: string, mode: "general" | "enemy" | "assist"): 
   }
   if (!title) return "Charon could not find **" + query + "** on the wiki.";
   const pageUrl = WIKI_BASE + encodeURIComponent(title.replace(/ /g, "_"));
-  const sr = await fetch(WIKI_API + "?action=query&prop=extracts&exintro=1&explaintext=1&exsentences=4&titles=" + encodeURIComponent(title) + "&format=json", { headers: { "User-Agent": "CharonBot/1.0" } });
+  const sr = await fetch(WIKI_API + "?action=query&prop=extracts&exintro=1&explaintext=1&titles=" + encodeURIComponent(title) + "&format=json", { headers: { "User-Agent": "CharonBot/1.0" } });
   const sd = await sr.json();
   const page: any = Object.values(sd?.query?.pages || {}).at(0);
   const summary = paraphrase(String(page?.extract || ""));
