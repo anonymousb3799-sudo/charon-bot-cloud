@@ -20,6 +20,26 @@ const PRESCRIPTS = [
 const POOL_EGO = ["(WAW) Blind Obsession - Ishmael", "(WAW) Sunshower - Yi Sang", "(HE) Fluid Sac - Faust", "(HE) Pursuance - Meursault", "(TETH) Regret - Meursault"];
 const POOL_000 = ["Wild Hunt - Heathcliff", "The Ring Pointillist Student - Yi Sang", "The One Who Shall Grip - Sinclair", "W Corp. L3 Cleanup Agent - Ryoshu", "The Pequod Captain - Ishmael", "Dieci Assoc. South Section 4 - Rodion", "Cinq Assoc. Director - Don Quixote", "Blade Lineage Mentor - Meursault", "Barber of La Manchaland - Outis"];
 const POOL_00 = ["Lobotomy E.G.O::Lantern - Don Quixote", "Seven Assoc. South Section 4 - Heathcliff", "Zwei Assoc. South Section 4 - Faust", "Kurokumo Clan Wakashu - Hong Lu", "Rosespanner Workshop Fixer - Meursault"];
+const WALP_EGO = [
+  "(WAW) Sanguine Desire - Rodion",
+  "(HE) Wingbeat - Ishmael",
+  "(HE) Solemn Lament - Gregor",
+  "(TETH) Regret - Meursault"
+];
+const WALP_000 = [
+  "Lobotomy E.G.O::Solemn Lament - Yi Sang",
+  "Lobotomy E.G.O::Red Eyes & Penitence - Ryoshu",
+  "Lobotomy E.G.O::Magic Bullet - Outis",
+  "Lobotomy E.G.O::Regret - Faust",
+  "Full-Stop Office Rep - Hong Lu",
+  "Full-Stop Office Fixer - Heathcliff",
+  "Dawn Office Fixer - Sinclair"
+];
+const WALP_00 = [
+  "Lobotomy E.G.O::Lantern - Don Quixote",
+  "Hook Office Fixer - Hong Lu",
+  "MultiCrack Office Rep - Faust"
+];
 const POOL_0 = ["LCB Sinner - Yi Sang", "LCB Sinner - Faust", "LCB Sinner - Don Quixote", "LCB Sinner - Ryoshu", "LCB Sinner - Meursault", "LCB Sinner - Hong Lu", "LCB Sinner - Heathcliff", "LCB Sinner - Ishmael", "LCB Sinner - Rodion", "LCB Sinner - Sinclair", "LCB Sinner - Outis", "LCB Sinner - Gregor"];
 
 const pick = (a: string[]) => a.at(Math.floor(Math.random() * a.length)) || a.at(0) || "";
@@ -67,14 +87,14 @@ async function wikiLookup(query: string, mode: "general" | "enemy" | "assist"): 
   return header + "\n> " + summary + "\n" + pageUrl;
 }
 
-function doPull() {
+function doPull(walpurgis = false) {
   const lines: string[] = [];
   let high = false, c000 = 0;
   for (let i = 0; i < 10; i++) {
     const r = Math.random() * 100;
-    if (r < 1.3) { high = true; lines.push("[E.G.O] " + pick(POOL_EGO)); }
-    else if (r < 4.2) { high = true; c000++; lines.push(" " + pick(POOL_000)); }
-    else if (r < 17.0 || (i === 9 && !high)) { lines.push(" " + pick(POOL_00)); }
+    if (r < 1.3) { high = true; lines.push("[E.G.O] " + pick(walpurgis ? WALP_EGO : POOL_EGO)); }
+    else if (r < 4.2) { high = true; c000++; lines.push(" " + pick(walpurgis ? WALP_000 : POOL_000)); }
+    else if (r < 17.0 || (i === 9 && !high)) { lines.push(" " + pick(walpurgis ? WALP_00 : POOL_00)); }
     else { lines.push(" " + pick(POOL_0)); }
   }
   return { text: lines.join("\n"), c000 };
@@ -105,12 +125,13 @@ export function initializeExample(): void {
     if (evt.messageType === MessageType.System) return;
     const text = evt.messageContent?.trim();
     if (!text) return;
-    if (text === "/help") await send(evt.channelId, "**Charon - Mephistopheles Dispatch & Archive**\n- /setnews : Bind channel for auto Steam & YouTube news\n- /latest : Fetch newest updates now\n- /wiki <name> : Paraphrased general wiki info\n- /enemy <name> : Enemy / Abnormality archive\n- /assist <name> : Allied NPC Assist unit archive (Vespa, Ezra, Vergilius, etc.)\n- /pull : 10x Identity & E.G.O Extraction\n- /prescript : Random Index Prescript");
+    if (text === "/help") await send(evt.channelId, "**Charon - Mephistopheles Dispatch & Archive**\n- /setnews : Bind channel for auto Steam & YouTube news\n- /latest : Fetch newest updates now\n- /wiki <name> : Paraphrased general wiki info\n- /enemy <name> : Enemy / Abnormality archive\n- /assist <name> : Allied NPC Assist unit archive (Vespa, Ezra, Vergilius, etc.)\n- /pull : 10x Standard Extraction\n- /walpurgis : 10x Walpurgisnacht Extraction\n- /prescript : Random Index Prescript");
     else if (text === "/setnews") { const s = loadState(); s.channelId = evt.channelId; saveState(s); await send(evt.channelId, "*Vroom-vroom.* Charon will drop ProjectMoon updates here."); await checkFeeds(true, evt.channelId); }
     else if (text === "/latest") await checkFeeds(true, evt.channelId);
     else if (text.startsWith("/wiki ")) await send(evt.channelId, await wikiLookup(text.slice(6).trim(), "general"));
     else if (text.startsWith("/enemy ")) await send(evt.channelId, await wikiLookup(text.slice(7).trim(), "enemy"));
     else if (text.startsWith("/assist ")) await send(evt.channelId, await wikiLookup(text.slice(8).trim(), "assist"));
+    else if (text === "/walpurgis") { const s = loadState(); const r = doPull(true); s.totalPulls = (s.totalPulls || 0) + 10; s.total000 = (s.total000 || 0) + r.c000; saveState(s); await send(evt.channelId, "**[Walpurgisnacht 10x Extraction - " + (s.totalPulls * 130) + " Lunacy | " + s.total000 + " Total 000s]**\n" + r.text); }
     else if (text === "/pull") { const s = loadState(); const r = doPull(); s.totalPulls = (s.totalPulls || 0) + 10; s.total000 = (s.total000 || 0) + r.c000; saveState(s); await send(evt.channelId, "**[10x Extraction - " + (s.totalPulls * 130) + " Lunacy | " + s.total000 + " Total 000s]**\n" + r.text); }
     else if (text === "/prescript") await send(evt.channelId, "**[Index Prescript]**\n*" + pick(PRESCRIPTS) + "*");
   });
