@@ -1,0 +1,14 @@
+name: Deploy Charon to Root
+on: [push]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run build
+      - run: npx rootsdk build package --output-file ./rootapp.pkg --project-folder .
+      - run: npx rootsdk upload package --file ./rootapp.pkg --authToken '${{ secrets.ROOT_AUTH_TOKEN }}' --host ://rootapp.com
