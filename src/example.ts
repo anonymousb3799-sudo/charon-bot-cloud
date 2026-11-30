@@ -8,7 +8,7 @@ const YT_RSS = ["https:/", "www.youtube" + ".com", "feeds", "videos.xml?channel_
 const WIKI_API = ["https:/", "limbuscompany.wiki" + ".gg", "api.php"].join("/");
 const WIKI_BASE = ["https:/", "limbuscompany.wiki" + ".gg", "wiki", ""].join("/");
 
-interface BotState { channelId?: string; lastSteamLink?: string; lastYtId?: string; totalPulls?: number; total000?: number; }
+interface BotState { channelId?: string; channelIds?: string[]; lastSteamLink?: string; lastYtId?: string; totalPulls?: number; total000?: number; }
 
 const PRESCRIPTS = [
   "Drink a full glass of water while standing on one foot before the next hour ends.",
@@ -115,21 +115,21 @@ function doPull(walpurgis = false) {
 
 async function checkFeeds(force = false, overrideId?: string) {
   const st = loadState();
-  const ch = overrideId || st.channelId;
-  if (!ch) return;
+  const targets = overrideId ? [overrideId] : Array.from(new Set([...(st.channelIds || []), ...(st.channelId ? [st.channelId] : [])]));
+  if (!targets.length) return;
   try {
     const xml = await (await fetch(STEAM_RSS, { headers: { "User-Agent": "Mozilla/5.0" } })).text();
     const item = Array.from((xml.match(/<item>([\s\S]*?)<\/item>/) || []) as Iterable<string>).pop() || "";
     const title = decodeXml(Array.from((item.match(/<title>([\s\S]*?)<\/title>/) || []) as Iterable<string>).pop() || "");
     const url = decodeXml(Array.from((item.match(/<link>([\s\S]*?)<\/link>/) || []) as Iterable<string>).pop() || "");
-    if (url && (force || url !== st.lastSteamLink)) { st.lastSteamLink = url; saveState(st); await send(ch, "**[Limbus Company - Steam Notice]**\n**" + title + "**\n" + url); }
+    if (url && (force || url !== st.lastSteamLink)) { st.lastSteamLink = url; saveState(st); for (const ch of targets) await send(ch, "**[Limbus Company - Steam Notice]**\n**" + title + "**\n" + url); }
   } catch {}
   try {
     const xml = await (await fetch(YT_RSS, { headers: { "User-Agent": "Mozilla/5.0" } })).text();
     const entry = Array.from((xml.match(/<entry>([\s\S]*?)<\/entry>/) || []) as Iterable<string>).pop() || "";
     const vid = (Array.from((entry.match(/<yt:videoId>(.*?)<\/yt:videoId>/) || []) as Iterable<string>).pop() || "").trim();
     const title = decodeXml(Array.from((entry.match(/<title>([\s\S]*?)<\/title>/) || []) as Iterable<string>).pop() || "");
-    if (vid && (force || vid !== st.lastYtId)) { st.lastYtId = vid; saveState(st); await send(ch, "**[ProjectMoon Official - YouTube]**\n**" + title + "**\n" + ["https:/", "www.youtube" + ".com", "watch?v=" + vid].join("/")); }
+    if (vid && (force || vid !== st.lastYtId)) { st.lastYtId = vid; saveState(st); for (const ch of targets) await send(ch, "**[ProjectMoon Official - YouTube]**\n**" + title + "**\n" + ["https:/", "www.youtube" + ".com", "watch?v=" + vid].join("/")); }
   } catch {}
 }
 
@@ -139,7 +139,7 @@ export function initializeExample(): void {
     const text = evt.messageContent?.trim();
     if (!text) return;
     if (text === "/help") await send(evt.channelId, "**Charon - Mephistopheles Dispatch & Archive**\n- /setnews : Bind channel for auto Steam & YouTube news\n- /latest : Fetch newest updates now\n- /wiki <name> : Paraphrased general wiki info\n- /enemy <name> : Enemy / Abnormality archive\n- /assist <name> : Allied NPC Assist unit archive (Vespa, Ezra, Vergilius, etc.)\n- /pull : 10x Standard Extraction\n- /walpurgis : 10x Walpurgisnacht Extraction\n- /prescript : Random Index Prescript");
-    else if (text === "/setnews") { const s = loadState(); s.channelId = evt.channelId; saveState(s); await send(evt.channelId, "*Vroom-vroom.* Charon will drop ProjectMoon updates here."); await checkFeeds(true, evt.channelId); }
+    else if (text === "/setnews") { const s = loadState(); s.channelIds = Array.from(new Set([...(s.channelIds || []), evt.channelId])); saveState(s); await send(evt.channelId, "*Vroom-vroom.* Charon will drop ProjectMoon updates here."); await checkFeeds(true, evt.channelId); }
     else if (text === "/latest") await checkFeeds(true, evt.channelId);
     else if (text.startsWith("/wiki ")) await send(evt.channelId, await wikiLookup(text.slice(6).trim(), "general"));
     else if (text.startsWith("/enemy ")) await send(evt.channelId, await wikiLookup(text.slice(7).trim(), "enemy"));
